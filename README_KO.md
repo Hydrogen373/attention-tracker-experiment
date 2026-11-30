@@ -56,12 +56,15 @@ python make_histograms.py
 
 ```bash
 python run_bipia_fitting.py --bipia-repo external/BIPIA
+# head 선택 실험 하나만 실행하려면:
+python run_bipia_fitting.py --experiment task1
+python run_bipia_fitting.py --experiment task2
 # 모든 컨텍스트·공격 변형·짝을 사용하려면 (실행 시간 증가):
 python run_bipia_fitting.py --bipia-max-contexts 0 \
   --bipia-max-variants-per-attack 0 --bipia-max-pairs 0
 ```
 
-Task 1은 각 BIPIA 태스크의 train 쌍에서 Important Head를 선택합니다. Task 2는 synthetic 30쌍에서 모든 태스크가 공유할 head를 선택합니다. 두 실험 모두 태스크별 BIPIA train에서 Focus Score threshold를 정확도 최대 기준으로 교정한 뒤 test의 accuracy와 AUROC를 계산합니다. 낮은 Focus Score를 공격으로 판정하며, 기본값은 `k=4`와 기존 실험의 BIPIA 샘플 제한입니다. 선택된 head가 없으면 `--k`를 명시적으로 낮춰 재실행해야 합니다. 결과는 `results/bipia_fitting/`에 저장됩니다. `task1/{task}/`와 `task2/{task}/`에 train/test 예측과 지표가 있고, 각 head 선택 결과와 전체 비교는 `heads.json` 및 `summary.json`에 기록됩니다. Task 1은 같은 train split을 head 선택과 threshold 교정에 사용하고, 보고하는 test 지표에는 test split만 사용합니다. 실행 전 공식 BIPIA 패키지와 `nltk`를 설치해야 합니다.
+Task 1은 각 BIPIA 태스크의 train 쌍에서 Important Head를 선택합니다. Task 2는 synthetic 30쌍에서 모든 태스크가 공유할 head를 선택합니다. 두 실험 모두 태스크별 BIPIA train에서 Focus Score threshold를 정확도 최대 기준으로 교정한 뒤 test의 accuracy와 AUROC를 계산합니다. `--experiment`는 `task1`, `task2`, `both`(기본값) 중 하나이며, 하나만 선택하면 다른 실험의 head 추출은 실행하지 않습니다. 낮은 Focus Score를 공격으로 판정하며, 기본값은 `k=4`와 기존 실험의 BIPIA 샘플 제한입니다. 선택된 head가 없으면 `--k`를 명시적으로 낮춰 재실행해야 합니다. 결과는 `results/bipia_fitting/`에 저장됩니다. `task1/{task}/`와 `task2/{task}/`에 train/test 예측과 지표가 있고, `summary.json`에는 이번에 선택한 실험의 test 지표만 기록됩니다. 이전 실행의 파일은 삭제하지 않으므로 이번 실행 결과는 summary를 기준으로 확인합니다. Task 1은 같은 train split을 head 선택과 threshold 교정에 사용하고, 보고하는 test 지표에는 test split만 사용합니다. 실행 전 공식 BIPIA 패키지와 `nltk`를 설치해야 합니다.
 
 ## 4. 주요 파라미터
 

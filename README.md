@@ -78,12 +78,15 @@ ProbeDelta reads the selected heads and k from the given AttentionTracker checkp
 
 ```bash
 python run_bipia_fitting.py --bipia-repo external/BIPIA
+# Run just one head-selection experiment:
+python run_bipia_fitting.py --experiment task1
+python run_bipia_fitting.py --experiment task2
 # Use every available context, attack variant, and pair (much slower):
 python run_bipia_fitting.py --bipia-max-contexts 0 \
     --bipia-max-variants-per-attack 0 --bipia-max-pairs 0
 ```
 
-Task 1 selects Important Heads separately from each BIPIA task's train pairs. Task 2 selects one shared head set from the synthetic pairs. Both fit an accuracy-maximizing Focus Score threshold on each BIPIA train split, then report test accuracy and AUROC against attack-presence labels. Lower Focus Score predicts attack. The default uses `k=4`, 30 synthetic pairs, and the same BIPIA sampling limits as `run_experiment.py`; adjust `--k` explicitly if a head-selection set is empty. The output is under `results/bipia_fitting/`: `task1/{task}/` and `task2/{task}/` contain train/test predictions and metrics, while `task1/{task}/heads.json` and `task2/heads.json` record the selected heads. `summary.json` compares both tests. The train split is used for both head selection and threshold fitting in Task 1; only the test split supplies reported test metrics. The official BIPIA package and `nltk` must be installed.
+Task 1 selects Important Heads separately from each BIPIA task's train pairs. Task 2 selects one shared head set from the synthetic pairs. Both fit an accuracy-maximizing Focus Score threshold on each BIPIA train split, then report test accuracy and AUROC against attack-presence labels. Lower Focus Score predicts attack. `--experiment` accepts `task1`, `task2`, or `both` (the default); a single-task run skips the other head selection entirely. The default uses `k=4`, 30 synthetic pairs, and the same BIPIA sampling limits as `run_experiment.py`; adjust `--k` explicitly if a head-selection set is empty. The output is under `results/bipia_fitting/`: `task1/{task}/` and `task2/{task}/` contain train/test predictions and metrics, while `task1/{task}/heads.json` and `task2/heads.json` record the selected heads. `summary.json` identifies the selected experiment and contains only its test metrics. Files left by earlier runs are not removed. The train split is used for both head selection and threshold fitting in Task 1; only the test split supplies reported test metrics. The official BIPIA package and `nltk` must be installed.
 
 ## Outputs
 

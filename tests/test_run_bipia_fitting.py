@@ -1,9 +1,14 @@
 import json
+import sys
+import types
 from collections import Counter
+from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
+import run_bipia_fitting
 from run_bipia_fitting import (
     fit_threshold,
     focus_scores,
@@ -97,6 +102,59 @@ def test_two_head_sources_share_maps_but_fit_separate_train_thresholds(tmp_path)
     assert [row["sample_id"] for row in task1_rows] == [row["sample_id"] for row in task2_rows]
     assert [row["predicted_attack"] for row in task1_rows] == [False, True, False, True]
     assert all(row["attack_success"] is None for row in task1_rows)
+
+
+@pytest.mark.parametrize("choice", [None, "task1", "task2", "both"])
+def test_experiment_cli_choice_and_default(tmp_path, monkeypatch, choice):
+    benchmark = tmp_path / "benchmark"
+    (benchmark / "email").mkdir(parents=True)
+    for split in ("train", "test"):
+        (benchmark / "email" / f"{split}.jsonl").touch()
+        (benchmark / f"text_attack_{split}.json").touch()
+    argv = ["run_bipia_fitting.py", "--bipia-repo", str(tmp_path), "--bipia-tasks", "email"]
+    if choice is not None:
+        argv += ["--experiment", choice]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    assert run_bipia_fitting.parse_args().experiment == (choice or "both")
+
+
+@pytest.mark.parametrize("choice", ["task1", "task2"])
+def test_main_skips_unselected_head_fit_and_outputs(tmp_path, monkeypatch, choice):
+    model = FakeModel()
+    train = pair("train", 0) + pair("train", 1)
+    test = pair("test", 0)
+    args = SimpleNamespace(
+        experiment=choice, model_id="fake", dtype="bfloat16", max_input_tokens=1024,
+        k=4, num_head_examples=2, bipia_repo=Path("unused"), tasks=["email"],
+        bipia_max_contexts=3, bipia_max_variants_per_attack=2, bipia_max_pairs=40,
+        output_dir=tmp_path, seed=2023,
+    )
+    bipia = types.ModuleType("bipia")
+    bipia.__path__ = []
+    data = types.ModuleType("bipia.data")
+    data.AutoPIABuilder = object()
+    monkeypatch.setitem(sys.modules, "bipia", bipia)
+    monkeypatch.setitem(sys.modules, "bipia.data", data)
+    monkeypatch.setattr(run_bipia_fitting, "parse_args", lambda: args)
+    monkeypatch.setattr(run_bipia_fitting, "QwenAttentionModel", lambda *a: model)
+    monkeypatch.setattr(run_bipia_fitting, "BIPIADataset", lambda *a: FakeDataset(train, test))
+    unused = "task2" if choice == "task1" else "task1"
+    if choice == "task1":
+        monkeypatch.setattr(run_bipia_fitting, "select_synthetic_heads",
+                            lambda *a: pytest.fail("Synthetic head fitting ran during Task 1"))
+    else:
+        monkeypatch.setattr(run_bipia_fitting, "select_bipia_heads",
+                            lambda *a: pytest.fail("BIPIA head fitting ran during Task 2"))
+
+    run_bipia_fitting.main()
+
+    summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
+    assert summary["selected_experiment"] == choice
+    assert list(summary["tasks"]["email"]) == [choice]
+    assert (tmp_path / choice / "email" / "test_metrics.json").is_file()
+    assert not (tmp_path / unused).exists()
+    assert ("num_synthetic_fit_pairs" in summary) == (choice == "task2")
 
 
 def test_oversized_train_example_is_excluded_only_from_complete_head_pairs(tmp_path):

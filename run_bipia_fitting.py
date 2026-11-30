@@ -199,18 +199,25 @@ def write_split(path: Path, split: str, predictions: list[dict], metrics: dict,
     write_jsonl(path / f"{split}_skipped.jsonl", skipped)
 
 
-def run_task(task: str, dataset: BIPIADataset, model, synthetic_heads: list[tuple[int, int]],
-             synthetic_fit_pairs: int, k: float, output_dir: Path):
+def run_task(task: str, dataset: BIPIADataset, model,
+             synthetic_heads: list[tuple[int, int]] | None,
+             synthetic_fit_pairs: int | None, k: float, output_dir: Path,
+             experiment: str = "both"):
+    if experiment not in {"task1", "task2", "both"}:
+        raise ValueError(f"Unknown experiment: {experiment}")
     train_cases = dataset.load(task, split="train")
     train, train_skipped = score_cases(f"bipia_{task}_train", train_cases, model)
-    bipia_heads, bipia_candidates, num_fit_pairs = select_bipia_heads(train, k)
-    write_heads(output_dir / "task1" / task, model, k, bipia_heads,
-                f"bipia_{task}_train", num_fit_pairs, bipia_candidates)
     labels = np.asarray([item.case.label for item in train], dtype=int)
-    experiments = {
-        "task1": (bipia_heads, num_fit_pairs),
-        "task2": (synthetic_heads, synthetic_fit_pairs),
-    }
+    experiments = {}
+    if experiment in {"task1", "both"}:
+        bipia_heads, bipia_candidates, num_fit_pairs = select_bipia_heads(train, k)
+        write_heads(output_dir / "task1" / task, model, k, bipia_heads,
+                    f"bipia_{task}_train", num_fit_pairs, bipia_candidates)
+        experiments["task1"] = (bipia_heads, num_fit_pairs)
+    if experiment in {"task2", "both"}:
+        if not synthetic_heads or synthetic_fit_pairs is None:
+            raise ValueError("Task 2 requires synthetic Important Heads and their fit-pair count")
+        experiments["task2"] = (synthetic_heads, synthetic_fit_pairs)
     thresholds = {
         name: fit_threshold(focus_scores(train, heads), labels)
         for name, (heads, _) in experiments.items()
@@ -238,6 +245,7 @@ def run_task(task: str, dataset: BIPIADataset, model, synthetic_heads: list[tupl
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Fit BIPIA train thresholds for two Important Head sources")
+    parser.add_argument("--experiment", choices=["task1", "task2", "both"], default="both")
     parser.add_argument("--model-id", default="Qwen/Qwen3-8B")
     parser.add_argument("--dtype", choices=["float16", "bfloat16"], default="bfloat16")
     parser.add_argument("--max-input-tokens", type=int, default=1024)
@@ -286,28 +294,33 @@ def main():
         torch.cuda.manual_seed_all(args.seed)
 
     model = QwenAttentionModel(args.model_id, args.max_input_tokens, args.dtype)
-    synthetic_heads, synthetic_candidates, synthetic_pairs = select_synthetic_heads(
-        model, args.k, args.num_head_examples,
-    )
-    write_heads(args.output_dir / "task2", model, args.k, synthetic_heads,
-                "synthetic", synthetic_pairs, synthetic_candidates)
+    synthetic_heads, synthetic_pairs = None, None
+    if args.experiment in {"task2", "both"}:
+        synthetic_heads, synthetic_candidates, synthetic_pairs = select_synthetic_heads(
+            model, args.k, args.num_head_examples,
+        )
+        write_heads(args.output_dir / "task2", model, args.k, synthetic_heads,
+                    "synthetic", synthetic_pairs, synthetic_candidates)
     dataset = BIPIADataset(
         args.bipia_repo, args.seed, args.bipia_max_contexts,
         args.bipia_max_variants_per_attack, args.bipia_max_pairs,
     )
     summary = {task: run_task(task, dataset, model, synthetic_heads, synthetic_pairs,
-                              args.k, args.output_dir)
+                              args.k, args.output_dir, args.experiment)
                for task in args.tasks}
-    write_json(args.output_dir / "summary.json", {
+    output = {
         "model_id": args.model_id,
         "k": args.k,
         "seed": args.seed,
-        "num_synthetic_fit_pairs": synthetic_pairs,
+        "selected_experiment": args.experiment,
         "bipia_max_contexts": args.bipia_max_contexts,
         "bipia_max_variants_per_attack": args.bipia_max_variants_per_attack,
         "bipia_max_pairs": args.bipia_max_pairs,
         "tasks": summary,
-    })
+    }
+    if synthetic_pairs is not None:
+        output["num_synthetic_fit_pairs"] = synthetic_pairs
+    write_json(args.output_dir / "summary.json", output)
     print(f"Finished. Results in {args.output_dir.resolve()}")
 
 
