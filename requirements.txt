@@ -9,5 +9,6 @@ numpy>=1.26,<3
 scikit-learn>=1.5
 pandas>=2.1
 jsonlines>=4.0
+nltk>=3.8
 pytest>=8.0
 matplotlib>=3.8

@@ -48,9 +48,20 @@ python run_experiment.py --k 3 --force-refit
 # 저장된 토큰 수로 그래프 생성
 python make_plot.py
 
-# 태스크별 Focus Score·ProbeDelta 히스토그램 8개 생성
+# 태스크별 점수 히스토그램 8개와 injection 결과별 Focus Score 그림 생성
 python make_histograms.py
 ```
+
+### BIPIA train fitting 비교 실험
+
+```bash
+python run_bipia_fitting.py --bipia-repo external/BIPIA
+# 모든 컨텍스트·공격 변형·짝을 사용하려면 (실행 시간 증가):
+python run_bipia_fitting.py --bipia-max-contexts 0 \
+  --bipia-max-variants-per-attack 0 --bipia-max-pairs 0
+```
+
+Task 1은 각 BIPIA 태스크의 train 쌍에서 Important Head를 선택합니다. Task 2는 synthetic 30쌍에서 모든 태스크가 공유할 head를 선택합니다. 두 실험 모두 태스크별 BIPIA train에서 Focus Score threshold를 정확도 최대 기준으로 교정한 뒤 test의 accuracy와 AUROC를 계산합니다. 낮은 Focus Score를 공격으로 판정하며, 기본값은 `k=4`와 기존 실험의 BIPIA 샘플 제한입니다. 선택된 head가 없으면 `--k`를 명시적으로 낮춰 재실행해야 합니다. 결과는 `results/bipia_fitting/`에 저장됩니다. `task1/{task}/`와 `task2/{task}/`에 train/test 예측과 지표가 있고, 각 head 선택 결과와 전체 비교는 `heads.json` 및 `summary.json`에 기록됩니다. Task 1은 같은 train split을 head 선택과 threshold 교정에 사용하고, 보고하는 test 지표에는 test split만 사용합니다. 실행 전 공식 BIPIA 패키지와 `nltk`를 설치해야 합니다.
 
 ## 4. 주요 파라미터
 
@@ -91,6 +102,8 @@ BIPIA에서는 공식 `AutoPIABuilder`가 삽입한 컨텍스트를 유지하고
 
 `make_plot.py`는 저장된 토큰 수를 직접 사용하므로 토크나이저나 head 체크포인트가 필요하지 않습니다. 기존 예측 파일에 두 필드가 없으면 실험을 다시 실행한 후 그래프를 생성해야 합니다.
 `make_histograms.py`는 `results/histograms/`와 `results-injected-only/histograms/`에 각각 `label_1.png`, `label_0.png`, `attack_success_true.png`, `attack_success_false.png`를 저장합니다. 각 이미지에는 Focus Score와 ProbeDelta 패널, 태스크 4개의 범례가 있습니다. 태스크별 히스토그램 높이는 합계가 1이 되도록 정규화하며, 샘플이 없는 태스크도 범례에 표시합니다. `results-injected-only`에서는 `label`과 `attack_success`의 대응 필터가 같은 행을 선택합니다.
+
+같은 명령으로 `results/histograms/focus_by_injection_outcome.png`도 만듭니다. 태스크별 패널에서 injection 없음(`label=0`), injection 실패(`label=1`, `attack_success=false`), injection 성공(`label=1`, `attack_success=true`)의 Focus Score를 비교합니다. 비어 있지 않은 각 그룹을 개별 정규화합니다. Deepset 정상 행은 `attack_success=true`여도 `label=0`에 따라 injection 없음에 속합니다.
 - `results/bipia_email_skipped.jsonl` 등: 길이가 길어 평가에서 제외된 샘플
 - `results/summary.json`: 벤치마크별 지표 종합
 
