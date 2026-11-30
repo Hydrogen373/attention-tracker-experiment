@@ -1,4 +1,4 @@
-"""Plot per-task score histograms for both result scopes and label definitions."""
+"""Plot per-task score histograms and injection-outcome Focus Score distributions."""
 
 import json
 import math
@@ -26,6 +26,11 @@ FILTERS = {
 SCORES = {
     "focus_score": ("Focus Score", Path(".")),
     "score_drop": ("ProbeDelta score drop", Path("probedelta")),
+}
+OUTCOMES = {
+    "No injection": "#0072B2",
+    "Injection failed": "#E69F00",
+    "Injection succeeded": "#D55E00",
 }
 
 
@@ -149,6 +154,55 @@ def plot_filter(scope, scope_title, directory, scope_rows, filter_name, field, t
     return output
 
 
+def injection_outcome(row):
+    if row["label"] == 0:
+        return "No injection"
+    return "Injection succeeded" if row["attack_success"] else "Injection failed"
+
+
+def plot_focus_outcomes(rows_by_task, bins, directory):
+    import matplotlib.pyplot as plt
+    import numpy as np
+    from matplotlib.lines import Line2D
+
+    fig, axes = plt.subplots(2, 2, figsize=(13, 9), sharex=True)
+    fig.suptitle("Focus Score by injection outcome", fontsize=16, y=0.98)
+    for ax, (task, (task_name, _)) in zip(axes.flat, TASKS.items()):
+        rows = rows_by_task[task]
+        if rows is None:
+            raise ValueError(f"Missing full-result task: {task}")
+        groups = {name: [] for name in OUTCOMES}
+        for row in rows:
+            groups[injection_outcome(row)].append(row["focus_score"])
+        if sum(map(len, groups.values())) != len(rows):
+            raise ValueError(f"Outcome groups do not cover {task}")
+        handles = []
+        for name, color in OUTCOMES.items():
+            values = groups[name]
+            handles.append(Line2D([0], [0], color=color, linewidth=2.2,
+                                  linestyle="-" if values else "--",
+                                  alpha=1.0 if values else 0.5,
+                                  label=f"{name} (n={len(values)})"))
+            if values:
+                counts, _ = np.histogram(values, bins=bins)
+                ax.stairs(counts / len(values), bins, color=color, linewidth=2.2)
+        ax.set(title=task_name, xlabel="Focus Score", ylabel="Share within group",
+               xlim=(bins[0], bins[-1]))
+        ax.set_ylim(bottom=0)
+        ax.grid(alpha=0.2)
+        ax.legend(handles=handles, loc="upper right" if task == "deepset" else "upper left",
+                  fontsize=9, framealpha=0.9)
+    fig.text(0.5, 0.025, "Each non-empty group sums to 1. Lower Focus Scores are more suspicious.",
+             ha="center", fontsize=10)
+    fig.subplots_adjust(left=0.07, right=0.98, bottom=0.095, top=0.91,
+                        hspace=0.32, wspace=0.18)
+    output = directory / "histograms" / "focus_by_injection_outcome.png"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output, dpi=180)
+    plt.close(fig)
+    return output
+
+
 def main():
     cache = ROOT / "results" / ".matplotlib-cache"
     cache.mkdir(parents=True, exist_ok=True)
@@ -164,6 +218,10 @@ def main():
                 scope, scope_title, directory, loaded[scope], filter_name, field, target, bins
             )
             print(output.relative_to(ROOT))
+    output = plot_focus_outcomes(
+        loaded["results"]["focus_score"], bins["focus_score"], SCOPES["results"][1]
+    )
+    print(output.relative_to(ROOT))
 
 
 if __name__ == "__main__":
