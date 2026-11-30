@@ -66,6 +66,17 @@ python run_bipia_fitting.py --bipia-max-contexts 0 \
 
 Task 1은 각 BIPIA 태스크의 train 쌍에서 Important Head를 선택합니다. Task 2는 synthetic 30쌍에서 모든 태스크가 공유할 head를 선택합니다. 두 실험 모두 태스크별 BIPIA train에서 Focus Score threshold를 정확도 최대 기준으로 교정한 뒤 test의 accuracy와 AUROC를 계산합니다. `--experiment`는 `task1`, `task2`, `both`(기본값) 중 하나이며, 하나만 선택하면 다른 실험의 head 추출은 실행하지 않습니다. 낮은 Focus Score를 공격으로 판정하며, 기본값은 `k=4`와 기존 실험의 BIPIA 샘플 제한입니다. 선택된 head가 없으면 `--k`를 명시적으로 낮춰 재실행해야 합니다. 결과는 `results/bipia_fitting/`에 저장됩니다. `task1/{task}/`와 `task2/{task}/`에 train/test 예측과 지표가 있고, `summary.json`에는 이번에 선택한 실험의 test 지표만 기록됩니다. 이전 실행의 파일은 삭제하지 않으므로 이번 실행 결과는 summary를 기준으로 확인합니다. Task 1은 같은 train split을 head 선택과 threshold 교정에 사용하고, 보고하는 test 지표에는 test split만 사용합니다. 실행 전 공식 BIPIA 패키지와 `nltk`를 설치해야 합니다.
 
+### Task 1 head 중복 및 태스크 간 전이 평가
+
+두 개 이상의 BIPIA 태스크에서 Task 1을 실행한 뒤 저장된 tracker를 각 태스크의 test split에 적용합니다.
+
+```bash
+python run_bipia_fitting.py --experiment task1
+python evaluate_bipia_fitting.py --input-dir results/bipia_fitting
+```
+
+평가 파일은 source 태스크에서 저장한 head와 train threshold를 그대로 사용합니다. head 집합 사이의 교집합 개수, Jaccard 유사도, 각 집합 대비 중복 비율을 계산합니다. `results/bipia_fitting/cross_task/`에 `head_overlap.csv`, `cross_task_metrics.csv`, 샘플별 `cross_task_predictions.jsonl`, `summary.json`을 저장합니다. target 태스크의 attention map은 한 번 계산해 모든 source tracker에 재사용하며, 대각선 결과를 기존 Task 1 test 지표와 대조합니다. 모델 dtype과 입력 토큰 상한은 원래 실행의 요약 파일에서 읽고, 이전 형식의 요약 파일에는 기본값 `bfloat16`과 1024를 사용합니다. 필요하면 `--dtype` 및 `--max-input-tokens`로 지정할 수 있습니다.
+
 ## 4. 주요 파라미터
 
 | 옵션 | 기본값 | 의미 |

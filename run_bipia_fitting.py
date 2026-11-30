@@ -310,6 +310,8 @@ def main():
                for task in args.tasks}
     output = {
         "model_id": args.model_id,
+        "dtype": args.dtype,
+        "max_input_tokens": args.max_input_tokens,
         "k": args.k,
         "seed": args.seed,
         "selected_experiment": args.experiment,

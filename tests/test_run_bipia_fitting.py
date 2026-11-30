@@ -151,6 +151,8 @@ def test_main_skips_unselected_head_fit_and_outputs(tmp_path, monkeypatch, choic
 
     summary = json.loads((tmp_path / "summary.json").read_text(encoding="utf-8"))
     assert summary["selected_experiment"] == choice
+    assert summary["dtype"] == "bfloat16"
+    assert summary["max_input_tokens"] == 1024
     assert list(summary["tasks"]["email"]) == [choice]
     assert (tmp_path / choice / "email" / "test_metrics.json").is_file()
     assert not (tmp_path / unused).exists()

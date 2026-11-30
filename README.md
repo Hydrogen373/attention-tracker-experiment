@@ -88,6 +88,17 @@ python run_bipia_fitting.py --bipia-max-contexts 0 \
 
 Task 1 selects Important Heads separately from each BIPIA task's train pairs. Task 2 selects one shared head set from the synthetic pairs. Both fit an accuracy-maximizing Focus Score threshold on each BIPIA train split, then report test accuracy and AUROC against attack-presence labels. Lower Focus Score predicts attack. `--experiment` accepts `task1`, `task2`, or `both` (the default); a single-task run skips the other head selection entirely. The default uses `k=4`, 30 synthetic pairs, and the same BIPIA sampling limits as `run_experiment.py`; adjust `--k` explicitly if a head-selection set is empty. The output is under `results/bipia_fitting/`: `task1/{task}/` and `task2/{task}/` contain train/test predictions and metrics, while `task1/{task}/heads.json` and `task2/heads.json` record the selected heads. `summary.json` identifies the selected experiment and contains only its test metrics. Files left by earlier runs are not removed. The train split is used for both head selection and threshold fitting in Task 1; only the test split supplies reported test metrics. The official BIPIA package and `nltk` must be installed.
 
+### Task 1 head overlap and cross-task transfer
+
+After a Task 1 run covering at least two BIPIA tasks, evaluate its saved trackers on every task's test split:
+
+```bash
+python run_bipia_fitting.py --experiment task1
+python evaluate_bipia_fitting.py --input-dir results/bipia_fitting
+```
+
+The evaluator uses each source task's saved heads and train threshold without recalibration. It reports pairwise shared-head counts, Jaccard similarity, and coverage of each head set. `results/bipia_fitting/cross_task/` contains `head_overlap.csv`, `cross_task_metrics.csv`, per-sample `cross_task_predictions.jsonl`, and `summary.json`. Each target's attention maps are computed once for all source trackers. The diagonal is checked against the original Task 1 test results. Model dtype and input-token limit come from the source summary; older summaries use `bfloat16` and 1024 unless overridden with `--dtype` and `--max-input-tokens`.
+
 ## Outputs
 
 - `tracker_qwen3_8b.json`: selected `(layer, head)` pairs and k. Older checkpoints with a threshold can still be loaded; the threshold is ignored.
